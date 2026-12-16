@@ -6352,7 +6352,7 @@ function islandGPU(s){
  'varying vec3 P,N,C,sunPos;',
  'uniform sampler2D shade,art;',
  'uniform vec4 cam,screen;',
- 'uniform float tick,mode,dark,glow;',
+ 'uniform float tick,mode,dark,glow,waterline;',
  'float wave(vec2 p){',
  '  vec2 d=vec2(sin(p.y*1.81-tick*.87),cos(p.x*1.67+tick*.49));',
  '  p+=d*.32;',
@@ -6381,9 +6381,9 @@ function islandGPU(s){
  ' if(C.r>1.5)col+=vec3(.27,.19,.04)*(.42+dark);',
  ' if(mode==1.){',
  '  float sy=gl_FragCoord.y/screen.w;',
- '  float horizon=screen.z*.5+.5+min(.221,1.46*screen.y);',
+ '  float horizon=waterline;',
  '  if(sy>horizon)discard;',
- '  float d=length(P.xz/vec2(5.,3.5));float w=wave(P.xz);',
+ '  float d=length(P.xz/vec2(5.,P.z<0.?4.28:3.5));float w=wave(P.xz);',
  '  float surf=d+.012*w+.006*sin(P.x*16.+P.z*12.);',
  '  float farAway=1.-smoothstep(0.,.196,horizon-sy);',
  '  vec3 sea=mix(vec3(.5,.906,.83),vec3(.055,.445,.68),smoothstep(.93,2.45,d));',
@@ -6409,7 +6409,7 @@ function islandGPU(s){
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);
  const un=k=>gl.getUniformLocation(program,k);
- const cam=un('cam'),screen=un('screen'),mode=un('mode'),offset=un('offset'),tick=un('tick'),dark=un('dark'),glow=un('glow');
+ const cam=un('cam'),screen=un('screen'),mode=un('mode'),offset=un('offset'),tick=un('tick'),dark=un('dark'),glow=un('glow'),waterline=un('waterline');
  const attrib=['pos','normal','tint'].map(n=>gl.getAttribLocation(program,n));
  const dim=1024,light=gl.createTexture(),fb=gl.createFramebuffer(),depth=gl.createRenderbuffer();
  gl.bindTexture(gl.TEXTURE_2D,light);
@@ -6455,12 +6455,12 @@ function islandGPU(s){
   gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);render('isle',-1);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,light)
  }
- function draw(az,el,size,mid,t,night,friend){
+ function draw(az,el,size,mid,t,night,friend,horizon){
   const w=canvas.width,h=canvas.height;
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.uniform4f(cam,cos(az),sin(az),cos(el),sin(el));
   gl.uniform4f(screen,2*size/W,2*size/H,1-2*mid/H,h);
-  gl.uniform1f(tick,t);gl.uniform1f(dark,night);gl.uniform1f(glow,.65+.35*sin(t*3));
+  gl.uniform1f(waterline,1-horizon/H);gl.uniform1f(tick,t);gl.uniform1f(dark,night);gl.uniform1f(glow,.65+.35*sin(t*3));
   render('isle');render('ocean',1);
   const a=t*.099+.5;
   render('dinghy',0,6.15*sin(a),-.429+.037*sin(t*2),4.99*cos(a),a);
@@ -6624,6 +6624,12 @@ function modelVilla(m, state) {
   }
 }
 
+// Shared by the garden mesh and Cozie's walking grid.
+const islandGarden={
+ swingX:-2.62, fenceZ:-3.23,
+ sideTrees:[[2.01,-2.025,1.66],[1.97,-1.52,1.28]],
+ backTrees:[[-1.58,-3.43,1.5],[-.95,-3.43,1.18],[.82,-3.43,1.25],[1.56,-3.43,1.55]]
+};
 // 庭院：秋千大树、树下花丛、房后小花园与柏树。只通过 m.box/ball/rod/tri 出几何，生成一次。
 function modelGrove(m,state){
  // 按 look[1]：花开秋千树、橄榄树、蓝花楹、秋日枫树、星光冷杉。[叶 暗/中/亮/高光, 花]
@@ -6697,7 +6703,7 @@ function modelGrove(m,state){
  }
 
  // 木秋千：前伸横枝挂两根绳
- const sx=-2.62,barY=1.48;
+ const sx=islandGarden.swingX,barY=1.48;
  limb(fork,[sx-.42,barY,0],.11,.07);
  limb([sx-.42,barY,0],[sx+.42,barY+.02,0],.07,.05);
  for(const side of [-1,1]){
@@ -6725,12 +6731,12 @@ function modelGrove(m,state){
   m.rod([x,h*.52,z],[x,h,z],r*.88,.008,color,10);
   m.ball(x-r*.18,h*.5,z+r*.35,r*.72,h*.24,r*.72,hi,8);
  };
- cypress(2.23,-1.83,1.66,'#4f7f5a','#629468');
- cypress(2,-1.18,1.28,'#5a8b60','#70a070');
+ cypress(...islandGarden.sideTrees[0],'#4f7f5a','#629468');
+ cypress(...islandGarden.sideTrees[1],'#5a8b60','#70a070');
 
  // 房后小花园：柏树、白篱笆、草丛、花
- for(const [x,h] of [[-1.72,1.5],[-.95,1.18],[.82,1.25],[1.62,1.55]])cypress(x,-2.82,h,'#4c7b59','#619167');
- const white='#fffaf0',fz=-2.62;
+ for(const tree of islandGarden.backTrees)cypress(...tree,'#4c7b59','#619167');
+ const white='#fffaf0',fz=islandGarden.fenceZ;
  for(const y of [.17,.34])m.box(-.05,y,fz-.025,3.72,.045,.035,white);
  for(let i=0;i<=18;i++){
   const x=-1.9+i*3.7/18;
@@ -6738,9 +6744,9 @@ function modelGrove(m,state){
   m.tri([x-.0375,.42,fz+.02],[x+.0375,.42,fz+.02],[x,.49,fz+.02],white);
  }
  for(let i=0;i<10;i++){
-  const x=-1.72+i*.38,z=-2.4+(i%2?.1:-.07);
+  const x=-1.72+i*.38,z=fz+.11+(i%2?.035:-.035);
   tuft(x,z,.15);
-  m.ball(x+.17,.08,-2.5,.15,.11,.12,grass[1+i%2],8);
+  m.ball(x+.17,.08,fz+.08,.15,.11,.12,grass[1+i%2],8);
   for(let j=0;j<2+(state.fx[1]>1);j++)
    flower(x+(j-.8)*.1,z+.1-j%2*.06,.15+(i+j)%3*.05,blooms[(i*2+j)%5]);
  }
@@ -6752,7 +6758,7 @@ function buildIsland3d(gpu,state){
  function pillar(x,y,z,h,b,t,color,n=18){rod([x,y,z],[x,y+h,z],b,t,color,n)}
  function shore(k,y,i){
   let a=i*PI/48,d=k*(1+.017*cos(7*a)+.014*sin(4*a)+.01*sin(13*a));
-  return [cos(a)*5*d,y,sin(a)*3.5*d]
+  return [cos(a)*5*d,y,sin(a)*(sin(a)<0?4.28:3.5)*d]
  }
  const rings=[[1.04,-.67,'#dd985f'],[1.035,-.33,sand],[.977,-.19,'#ffdeb0'],[.96,-.085,'#98b66e'],[.936,0,'#b8d87b']];
  for(let i=0;i<96;i++){
@@ -6778,7 +6784,7 @@ function buildIsland3d(gpu,state){
  }
  for(let i=0;i<30;i++){
   const [x,y,z]=shore(.87,0,i*3.12);
-  if(z>2.41&&x>-.9||x<-.4&&z<-2.32)continue;
+  if(z>2.41&&x>-.9||z<-2.32&&abs(x)<2.5)continue;
   const k=.09+r()*.21;
   ball(x,k*.46,z,k*1.3,k,k,[leaf,'#78b35b','#6aaa76'][i%3],8);
   for(let j=0;j<5;j++)ball(x+(r()-.5)*k*1.9,k*(.86+r()*.61),z+(r()-.5)*k*1.7,.056,.052,.056,garden[(i+j)%4],6)
@@ -6842,13 +6848,7 @@ function buildIsland3d(gpu,state){
    prev=start
   }
  }
- // Saved decorations are placed in their original zones.
- const pads=[[[-3.1,.19],[-2.37,.13]],[[-1.31,.21],[1.23,.28],[1.66,.39]],[[-3.67,.39],[-1.68,1.62],[.83,1.31]],[[-2.27,1.36],[-1.55,1.07],[-1.48,2.16]],[[1.49,1.72],[2.35,2.11]],[[-3.51,3.24],[.57,4.2],[4.64,2.18]]];
- const decor=[];
- for(const [pos,key] of Object.entries(state.placed)){
-  const a=collection[key],[px,pz]=pads[a.area][Number(pos.split('-')[1])];
-  decor.push({x:px,y:a.area===5?-.38:.021,z:pz,key:'p'+a.art,sea:a.area===5,size:a.w/161})
- }
+ const decor=islandDecor(state);
  const water=islandMesh();water.quad([-115,-.437,-115],[-115,-.437,115],[115,-.437,115],[115,-.437,-115],'#79ced9');
  const lens=islandMesh();lens.ball(0,0,.24,.158,.145,.14,'#fff6b8',12);
  const dinghy=islandMesh();
@@ -6874,24 +6874,53 @@ function buildIsland3d(gpu,state){
   friend.ball(sign*.157,.105,.079,.131,.069,.158,pink,12)
  }
  gpu.upload('isle',m);gpu.upload('ocean',water);gpu.upload('friend',friend);gpu.upload('lamp',lens);gpu.cast();
- gpu.setProps(decor)
+ gpu.setProps(decor);
+ return decor
 }
 
-// Nearest reachable patch on the lawn, including the narrow trail behind the house.
-function lawnRoute(friend,tx,tz){
- const valid=(x,z)=>{
-  if((x/4.48)**2+(z/3.12)**2>1)return false;
-  if(abs(x)<1.94&&z> -2.35&&z<.65)return false;
-  return dist(x-3.48,z+.49)>.82&&dist(x+2.86,z+.9)>.54&&dist(x+3.17,z-1.397)>.69&&!(abs(x)<1.85&&z< -2.39&&z> -2.72)
- };
- const step=.17,nodes=[{x:round(friend.x/step),z:round(friend.z/step),prev:null}],visited=new Set();
+// Keep the porch, swing and pier posts clear, including when the camera turns sideways.
+function islandDecor(state){
+ const pads=[
+  [[-3.56,-.18],[-2.23,.66]],
+  [[-1.12,.76],[.88,.78],[1.59,.96]],
+  [[-4.08,.74],[-2.04,1.63],[3.66,.65]],
+  [[-1.24,1.49],[-1.71,2.37],[-.95,2.59]],
+  [[1.84,2.535,.048],[3.14,1.66]],
+  [[-3.51,3.24],[.57,4.2],[4.64,2.18]]
+ ];
+ const decor=[];
+ for(const [pos,key] of Object.entries(state.placed)){
+  const a=collection[key],point=a&&pads[a.area]?.[Number(pos.split('-')[1])];
+  if(!point)continue;
+  const [x,z,y=a.area===5?-.38:.008]=point;
+  decor.push({x,y,z,key:'p'+a.art,sea:a.area===5,size:a.w/(a.area===0?180:161)})
+ }
+ return decor
+}
+
+// Collision bounds include the width of Cozie. The back lane runs between the house and fence.
+const lawnStep=.17;
+function onLawn(x,z){
+ if((x/4.4)**2+(z/(z<0?3.7:3.03))**2>1)return false;
+ if(abs(x)<2.18&&z> -2.62&&z<.96)return false;
+ if(abs(x-islandGarden.swingX)<.79&&abs(z)<.56)return false;
+ if(x> -2.36&&x<2.26&&z<islandGarden.fenceZ+.45)return false;
+ if(x>.87&&x<2.8&&z>1.76)return false;
+ for(const [px,pz,h] of islandGarden.sideTrees)if(dist(px-x,pz-z)<.41+h*.14)return false;
+ for(const [px,pz,h] of islandGarden.backTrees)if(dist(px-x,pz-z)<.41+h*.14)return false;
+ return dist(x-3.48,z+.49)>1.01&&dist(x+2.86,z+.9)>.63&&dist(x+3.17,z-1.397)>.96
+}
+function lawnRoute(friend,tx,tz,decor=[]){
+ const clear=(x,z)=>onLawn(x,z)&&decor.every(p=>p.sea||dist(x-p.x,z-p.z)>.39+p.size*.44);
+ const step=lawnStep,nodes=[{x:round(friend.x/step),z:round(friend.z/step),prev:null}],visited=new Set([nodes[0].z*80+nodes[0].x]);
  let best=null,md=1e5;
  for(let i=0;i<nodes.length;i++){
   const curr=nodes[i],x=curr.x*step,z=curr.z*step,d=dist(tx-x,tz-z);
   if(d<md){md=d;best=curr}if(md<step*.55)break;
   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
    const nx=curr.x+a,nz=curr.z+b,id=nz*80+nx;
-   if((!a&&!b)||visited.has(id)||!valid(nx*step,nz*step))continue;
+   if(visited.has(id)||!clear(nx*step,nz*step))continue;
+   if(a&&b&&(!clear(nx*step,z)||!clear(x,nz*step)))continue;
    visited.add(id);nodes.push({x:nx,z:nz,prev:curr})
   }
  }
@@ -6905,14 +6934,14 @@ function startOrbit(){
  try{
   if(!islandDevice||islandDevice.gl.isContextLost())islandDevice=islandGPU(s);
   if(!islandDevice){hud.note('浏览器未开启 3D，已保留正面视图');return}
-  buildIsland3d(islandDevice,S);
+  const decor=buildIsland3d(islandDevice,S);
   s.children.list.forEach(obj=>obj.setVisible(false));
-  s.orbit=orbitCamera(s,islandDevice);
+  s.orbit=orbitCamera(s,islandDevice,decor);
   s.orbit.layout();s.orbit.frame(s.time.now,0);
   page(orbitMenu,home,'orbit')
  }catch(e){console.error(e);s.orbit=null;home();hud.note('3D 场景加载失败，已回到小岛')}
 }
-function orbitCamera(s,gpu){
+function orbitCamera(s,gpu,decor){
  const sky=s.pic(terrainTexture(s,S.look[6]),0,0,110).setOrigin(.5,1);
  const clouds=s.pic('clouds',0,0,111).setAlpha(S.look[6]>=2?.21:.65);
  const lens=s.pic('lensGlow',0,0,117),beam=s.pic('beaconRay',0,0,116).setOrigin(1,.5);
@@ -6941,15 +6970,15 @@ function orbitCamera(s,gpu){
   const d=dx*PI/(min(W,H*1.35)*.85);
   heading-=d;velocity=between(-2.55,-d*29,2.55);pitch=between(.26,pitch+dy*.0038,1.1);last=-1
  }
- function stop(){moving=false}
+ function stop(cancel=false){moving=false;if(cancel)velocity=0}
  function restore(){
   auto=false;velocity=0;target=1;pitch=.463;reset=heading-Math.atan2(sin(heading),cos(heading))
  }
  function tap(x,y){
   const q=(x-W*.5)/size,p=(y-mid)/(size*sin(elev));
   const X=cos(heading)*q+sin(heading)*p,Z=cos(heading)*p-sin(heading)*q;
-  if((X/5.4)**2+(Z/3.84)**2>1){bell(524,.14);return}
-  route=lawnRoute(friend,X,Z);if(route.length)bell(744,.13)
+  if((X/5.4)**2+(Z/(Z<0?4.63:3.84))**2>1){bell(524,.14);return}
+  route=lawnRoute(friend,X,Z,decor);if(route.length)bell(744,.13)
  }
  function frame(now,delta){
   if(gpu.gl.isContextLost()){islandDevice=null;home();hud.note('3D 画面已暂停，重新进入即可恢复');return}
@@ -6964,7 +6993,8 @@ function orbitCamera(s,gpu){
   elev=lerp(elev,pitch,1-Math.exp(-dt*9));zoom=lerp(zoom,target,1-Math.exp(-dt*8));
   size=min(W/11.08,(H-(room()?95:178))/7.9)*zoom;
   mid=H*(room()?.505:.508)+size*.79;
-  const horizon=mid-min(H*.221,2.92*size);
+  // Keep the farthest boat on the water even when looking down from the back.
+  const horizon=mid-max(2.92,6.32*sin(elev)+.16)*size;
   sun.setPosition(W*.5-size*2.86,horizon-size*.91).setScale(size*.031);
   twinkles.forEach((v,i)=>{
    const p=(i*.618)%1,k=cos(7*i+t*(.68+p))**8;
@@ -6973,16 +7003,22 @@ function orbitCamera(s,gpu){
   sky.setPosition(W*.5,horizon+2).setScale(max(1,W/1536),max(.4,horizon/1680));
   clouds.setPosition(W*.5+cos(heading)*W*.09,horizon-size*2.32).setScale(max(.36,W/1248));
   if(route.length){
-   const [a,b]=route[0],dx=a-friend.x,dz=b-friend.z,d=dist(dx,dz),f=min(1,dt*2.84/max(d,.0001));
-   friend.x+=dx*f;friend.z+=dz*f;friend.h=.148*abs(sin(t*10));
-   const diff=Math.atan2(dx,dz)-friend.yaw;friend.yaw+=Math.atan2(sin(diff),cos(diff))*min(1,dt*12);
-   if(f>=1)route.shift();
-   const [ex,ez]=route.at(-1)||[a,b];whereTo.setPosition(...project(ex,.024,ez)).setDisplaySize(.88*size,.88*size*sin(elev)).alpha=.89
+   const [ex,ez]=route.at(-1);
+   let remaining=dt*2.84;
+   while(route.length&&remaining>0){
+    const [a,b]=route[0],dx=a-friend.x,dz=b-friend.z,d=dist(dx,dz),f=min(1,remaining/max(d,.0001));
+    friend.x+=dx*f;friend.z+=dz*f;
+    const diff=Math.atan2(dx,dz)-friend.yaw;friend.yaw+=Math.atan2(sin(diff),cos(diff))*min(1,dt*12);
+    remaining-=d;
+    if(f>=1)route.shift()
+   }
+   friend.h=.148*abs(sin(t*10));
+   whereTo.setPosition(...project(ex,.024,ez)).setDisplaySize(.88*size,.88*size*sin(elev)).alpha=.89
   }else{
    friend.h=.018+.02*sin(t*3);
    const a=heading-friend.yaw;friend.yaw+=Math.atan2(sin(a),cos(a))*min(1,dt*5);whereTo.alpha=0
   }
-  gpu.draw(heading,elev,size,mid,t,dim?1:0,friend);
+  gpu.draw(heading,elev,size,mid,t,dim?1:0,friend,horizon);
   tex.context.clearRect(0,0,gpu.canvas.width,gpu.canvas.height);tex.context.drawImage(gpu.canvas,0,0);
   const facing=(x,z)=>x*sin(heading)+z*cos(heading);
   const front=facing(friend.x,friend.z);
@@ -6992,7 +7028,7 @@ function orbitCamera(s,gpu){
   beam.setPosition(...pos).setRotation(.18*sin(az-heading)).setScale(size*.0057*cos(az-heading),size*.0029).alpha=.3+.22*lit;
  }
  return {layout,drag,tap,frame,project,stop,restore,get auto(){return auto},get heading(){return heading},get friend(){return friend},
-  orbit(){auto=!auto;velocity=0;reset=null},
+  orbit(){stop(true);auto=!auto;reset=null},
   zoom(by){target=by?between(.84,target*by,1.86):target>1.1?1:1.43},
   get near(){return target>1.1}
  }
@@ -7151,7 +7187,7 @@ function resize(){
  app.scale.resize(round(W*R),round(H*R));app.scale.refresh();gesture=null;
  if(hud&&island){
   if(screenState==='orbit'){
-   island.orbit.stop();island.orbit.layout()
+   island.orbit.stop(true);island.orbit.layout()
   }else if(active&&play){
    pauseGame();active.acc=active.score;play.setup()
   }else if(screenState==='story'||tour){
@@ -7164,7 +7200,7 @@ window.addEventListener('pointerdown',()=>{if(S.sound&&(!ac||ac.state!=='running
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resize,125)});
 window.addEventListener('keydown',e=>{if(e.key==='Escape')screenExit?.()});
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){gesture=null;if(active)pauseGame()}
+ if(document.hidden){gesture=null;island?.orbit?.stop(true);if(active)pauseGame()}
  else if(!tour&&!active&&hud&&rollDate())home()
 });
 setInterval(()=>{if(hud&&!active&&!tour&&!document.hidden&&rollDate())home()},30000);
