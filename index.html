@@ -3407,7 +3407,7 @@ function createOcean(s, stage, W, H, hero) {
     var mood = 0.25;
     var pickNoteT = 0;
     var idleExposeT = 0;
-    var ebbBonusGiven = false;
+    var ebbBonusGiven = false, pickedThisWave = false;
     var prevPressed = false;
     var tapHandled = false;
     var done = false;
@@ -3484,6 +3484,7 @@ function createOcean(s, stage, W, H, hero) {
         best.flyT = 0;
         best.startX = best.x;
         best.startY = best.y;
+        pickedThisWave = true;
         pickedTotal += 1;
         score += best.golden ? 25 : 15;
         mood = 1;
@@ -3524,6 +3525,7 @@ function createOcean(s, stage, W, H, hero) {
         }
         if (!anyLeft && !anyFlying && !washIn && !done) {
           washIn = true;
+          pickedThisWave = false;
           ebbBonusGiven = false;
         }
 
@@ -3545,7 +3547,7 @@ function createOcean(s, stage, W, H, hero) {
           var targetLow = 0.06 + Math.sin(t * 1.1) * 0.025;
           tideLevel = lerp(tideLevel, targetLow, d * 1.15);
           wetMark = Math.max(tideLevel, wetMark - d * 0.07);
-          if (tideLevel < 0.16 && !ebbBonusGiven) {
+          if (pickedThisWave && tideLevel < 0.16 && !ebbBonusGiven) {
             ebbBonusGiven = true;
             score += 5;
           }
@@ -3720,7 +3722,7 @@ function createOcean(s, stage, W, H, hero) {
 
     var sail = 0.15;
     var scroll = 0;
-    var passedBuoys = 0;
+    var passedBuoys = 0, atHelm = false;
     var score = 0;
     var scoreAcc = 0;
     var mood = 0.28;
@@ -3927,17 +3929,18 @@ function createOcean(s, stage, W, H, hero) {
         // Smooth responsive sail inflation on hold, gentle release when let go.
         sail = lerp(sail, pressed ? 0.96 : 0.08, d * 4.4);
         var sync = 1 - Math.abs(sail - tgt);
-        var inSync = sync >= 0.64;
+        if (pressed) atHelm = true;
+        var inSync = atHelm && sync >= 0.64;
 
         // Forward boat speed scales cleanly with sync.
-        var speed = (28 + (inSync ? 96 * ((sync - 0.5) * 2) : 14)) * u;
+        var speed = atHelm ? (28 + (inSync ? 96 * ((sync - 0.5) * 2) : 14)) * u : 0;
         scroll += speed * d;
 
         if (inSync) {
           scoreAcc += d * (10 + 8 * (sync - 0.64) / 0.36);
           mood = lerp(mood, 0.92, d * 3.5);
         } else {
-          scoreAcc += d * 1.5;
+          if (atHelm) scoreAcc += d * 1.5;
           mood = lerp(mood, 0.32, d * 2.5);
         }
 
@@ -3965,7 +3968,7 @@ function createOcean(s, stage, W, H, hero) {
         for (var i = 0; i < buoys.length; i++) {
           var b = buoys[i];
           b.x -= speed * d;
-          if (b.x < boatX + 10 * u && !b.passed) {
+          if (atHelm && b.x < boatX + 10 * u && !b.passed) {
             b.passed = true;
             passedBuoys += 1;
             score += 20;
